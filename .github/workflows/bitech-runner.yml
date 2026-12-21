@@ -69,6 +69,17 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: php src/bibot.php
 
+      - name: Execute new VST demo signals
+        working-directory: bitech
+        env:
+          BINGX_VST_ENVIRONMENT: vst-demo
+          BINGX_VST_TRADING_ENABLED: "1"
+          BINGX_VST_API_KEY: ${{ secrets.BINGX_VST_API_KEY }}
+          BINGX_VST_SECRET_KEY: ${{ secrets.BINGX_VST_SECRET_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: php scripts/vst_execution_worker.php
+
       - name: Persist JSON runtime state to private repository
         if: success()
         working-directory: bitech
