@@ -1,0 +1,101 @@
+name: Bitech BingX Public Runner
+
+on:
+  schedule:
+    # Same 15-minute cadence as the private workflow, offset from quarter-hour peaks.
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bitech-bingx-runtime
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out public runner
+        uses: actions/checkout@v4
+
+      - name: Check out private Bitech source
+        uses: actions/checkout@v4
+        with:
+          repository: hnycage-droid/bitech-bingx
+          ref: main
+          token: ${{ secrets.BITECH_REPO_TOKEN }}
+          path: bitech
+          persist-credentials: true
+
+      - name: Install PHP CLI and cURL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y php-cli php-curl
+          php --version
+          php -m | grep -i '^curl$'
+
+      - name: Validate required Telegram secrets
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          test -n "$TELEGRAM_BOT_TOKEN" || { echo "::error::Missing TELEGRAM_BOT_TOKEN secret in bitech-runner"; exit 1; }
+          test -n "$TELEGRAM_CHAT_ID" || { echo "::error::Missing TELEGRAM_CHAT_ID secret in bitech-runner"; exit 1; }
+
+      - name: Check PHP syntax
+        working-directory: bitech
+        run: |
+          find src -maxdepth 1 -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+          php -l scripts/vst_execution_worker.php
+          php scripts/signal_scoring_tests.php
+          php scripts/smc_shadow_tests.php
+
+      - name: Bootstrap VST ledger before scanning
+        working-directory: bitech
+        env:
+          BINGX_VST_ENVIRONMENT: vst-demo
+          BINGX_VST_TRADING_ENABLED: "0"
+        run: php scripts/vst_execution_worker.php
+
+      - name: Run Bitech scan
+        working-directory: bitech
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: php src/bibot.php
+
+      - name: Persist JSON runtime state to private repository
+        if: success()
+        working-directory: bitech
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add \
+            src/signal_state.json \
+            src/signal_trades.json \
+            src/signal_report_state.json \
+            src/futures_symbol_universe_cache.json \
+            src/vst_execution_ledger.json \
+            src/smc_shadow_state.json
+          if git diff --cached --quiet; then
+            echo "No runtime state changes to save."
+          else
+            git commit -m "chore(runtime): persist Bitech BingX JSON state"
+            git push origin HEAD:main
+            echo "Runtime JSON state saved successfully."
+          fi
+
+      - name: Show recent bot log
+        if: always()
+        working-directory: bitech
+        run: |
+          if [ -f src/signal_bot.log ]; then
+            tail -n 120 src/signal_bot.log
+          else
+            echo "No signal_bot.log was generated."
+          fi
