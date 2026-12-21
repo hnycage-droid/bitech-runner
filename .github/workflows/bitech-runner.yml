@@ -74,6 +74,7 @@ jobs:
         env:
           BINGX_VST_ENVIRONMENT: vst-demo
           BINGX_VST_TRADING_ENABLED: "1"
+          BINGX_VST_SMC_EXECUTION_ENABLED: "0"
           BINGX_VST_API_KEY: ${{ secrets.BINGX_VST_API_KEY }}
           BINGX_VST_SECRET_KEY: ${{ secrets.BINGX_VST_SECRET_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
