@@ -54,6 +54,7 @@ jobs:
           php -l scripts/vst_execution_worker.php
           php scripts/signal_scoring_tests.php
           php scripts/smc_shadow_tests.php
+          php scripts/vst_execution_unit_tests.php
 
       - name: Bootstrap VST ledger before scanning
         working-directory: bitech
