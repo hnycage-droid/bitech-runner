@@ -99,7 +99,32 @@ jobs:
             echo "No runtime state changes to save."
           else
             git commit -m "chore(runtime): persist Bitech BingX JSON state"
-            git push origin HEAD:main
+
+            # The private repository may receive code/config commits while this
+            # runner is scanning. Rebase the runtime-only commit onto the latest
+            # main, preferring this run's generated JSON for any JSON conflicts.
+            # The commit contains only the runtime JSON paths staged above.
+            push_succeeded=0
+            for attempt in 1 2 3; do
+              echo "Persist attempt $attempt/3: syncing with private main."
+              git fetch origin main
+              if ! git rebase -X theirs origin/main; then
+                git rebase --abort || true
+                echo "::error::Could not rebase runtime state commit onto private main."
+                exit 1
+              fi
+              if git push origin HEAD:main; then
+                push_succeeded=1
+                break
+              fi
+              echo "Push raced with another update; retrying."
+              sleep 2
+            done
+
+            if [ "$push_succeeded" -ne 1 ]; then
+              echo "::error::Could not persist runtime state after 3 attempts."
+              exit 1
+            fi
             echo "Runtime JSON state saved successfully."
           fi
 
