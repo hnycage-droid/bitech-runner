@@ -2,7 +2,7 @@ name: Bitech BingX Public Runner
 
 on:
   schedule:
-    # Same 15-minute cadence as the private workflow, offset from quarter-hour peaks.
+    # Single production schedule: the public runner owns the 15-minute cadence.
     - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 
@@ -47,14 +47,16 @@ jobs:
           test -n "$TELEGRAM_BOT_TOKEN" || { echo "::error::Missing TELEGRAM_BOT_TOKEN secret in bitech-runner"; exit 1; }
           test -n "$TELEGRAM_CHAT_ID" || { echo "::error::Missing TELEGRAM_CHAT_ID secret in bitech-runner"; exit 1; }
 
-      - name: Check PHP syntax
+      - name: Check PHP syntax and run unit tests
         working-directory: bitech
         run: |
           find src -maxdepth 1 -type f -name '*.php' -print0 | xargs -0 -n1 php -l
           php -l scripts/vst_execution_worker.php
+          php -l scripts/learning_engine_tests.php
           php scripts/signal_scoring_tests.php
           php scripts/smc_shadow_tests.php
           php scripts/vst_execution_unit_tests.php
+          php scripts/learning_engine_tests.php
 
       - name: Bootstrap VST ledger before scanning
         working-directory: bitech
@@ -88,45 +90,52 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Stage every runtime ledger, including the learning engine's durable memory.
           git add \
             src/signal_state.json \
             src/signal_trades.json \
             src/signal_report_state.json \
             src/futures_symbol_universe_cache.json \
             src/vst_execution_ledger.json \
-            src/smc_shadow_state.json
+            src/smc_shadow_state.json \
+            src/learning_state.json \
+            src/learning_models.json \
+            src/learning_delivery_failures.json
+
           if git diff --cached --quiet; then
             echo "No runtime state changes to save."
-          else
-            git commit -m "chore(runtime): persist Bitech BingX JSON state"
+            exit 0
+          fi
 
-            # The private repository may receive code/config commits while this
-            # runner is scanning. Rebase the runtime-only commit onto the latest
-            # main, preferring this run's generated JSON for any JSON conflicts.
-            # The commit contains only the runtime JSON paths staged above.
-            push_succeeded=0
-            for attempt in 1 2 3; do
-              echo "Persist attempt $attempt/3: syncing with private main."
-              git fetch origin main
-              if ! git rebase -X theirs origin/main; then
-                git rebase --abort || true
-                echo "::error::Could not rebase runtime state commit onto private main."
-                exit 1
-              fi
-              if git push origin HEAD:main; then
-                push_succeeded=1
-                break
-              fi
-              echo "Push raced with another update; retrying."
-              sleep 2
-            done
+          # Commit the staged JSON before rebasing; otherwise Git refuses to rebase
+          # while the working tree contains the bot's modified tracked state files.
+          git commit -m "chore(runtime): persist Bitech BingX and learning state"
 
-            if [ "$push_succeeded" -ne 1 ]; then
-              echo "::error::Could not persist runtime state after 3 attempts."
+          # This commit contains runtime JSON only. Rebase it onto the latest private
+          # main so code/config changes made during a scan are never overwritten.
+          push_succeeded=0
+          for attempt in 1 2 3; do
+            echo "Persist attempt $attempt/3: syncing with private main."
+            git fetch origin main
+            if ! git rebase -X theirs origin/main; then
+              git rebase --abort || true
+              echo "::error::Could not rebase runtime state commit onto private main."
               exit 1
             fi
-            echo "Runtime JSON state saved successfully."
+            if git push origin HEAD:main; then
+              push_succeeded=1
+              break
+            fi
+            echo "Push raced with another update; retrying."
+            sleep 2
+          done
+
+          if [ "$push_succeeded" -ne 1 ]; then
+            echo "::error::Could not persist runtime state after 3 attempts."
+            exit 1
           fi
+          echo "Runtime JSON and learning state saved successfully."
 
       - name: Show recent bot log
         if: always()
