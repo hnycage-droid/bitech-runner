@@ -72,6 +72,50 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: php src/bibot.php
 
+      # Save the report delivery marker immediately after the scan. This prevents a later
+      # VST-worker failure from causing the same 12-hour learning report to be sent again.
+      - name: Persist scan and learning state before VST execution
+        if: success()
+        working-directory: bitech
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add \
+            src/signal_state.json \
+            src/signal_trades.json \
+            src/signal_report_state.json \
+            src/futures_symbol_universe_cache.json \
+            src/vst_execution_ledger.json \
+            src/smc_shadow_state.json \
+            src/learning_state.json \
+            src/learning_models.json \
+            src/learning_delivery_failures.json
+          if git diff --cached --quiet; then
+            echo "No scan state changes to save."
+            exit 0
+          fi
+          git commit -m "chore(runtime): persist scan and learning report state"
+          push_succeeded=0
+          for attempt in 1 2 3; do
+            git fetch origin main
+            if ! git rebase -X theirs origin/main; then
+              git rebase --abort || true
+              echo "::error::Could not rebase scan state commit onto private main."
+              exit 1
+            fi
+            if git push origin HEAD:main; then
+              push_succeeded=1
+              break
+            fi
+            echo "Push raced with another update; retrying."
+            sleep 2
+          done
+          if [ "$push_succeeded" -ne 1 ]; then
+            echo "::error::Could not persist scan state after 3 attempts."
+            exit 1
+          fi
+          echo "Scan and learning report state saved before VST execution."
+
       - name: Execute new VST demo signals
         working-directory: bitech
         env:
