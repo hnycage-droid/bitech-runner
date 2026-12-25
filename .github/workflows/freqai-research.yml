@@ -1,0 +1,73 @@
+name: Bitech FreqAI Research (manual only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  freqai-backtests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout public runner
+        uses: actions/checkout@v4
+
+      - name: Checkout private Bitech research branch
+        uses: actions/checkout@v4
+        with:
+          repository: hnycage-droid/bitech-bingx
+          ref: freqai-integration
+          token: ${{ secrets.BITECH_REPO_TOKEN }}
+          path: bitech
+          persist-credentials: false
+
+      - name: Validate research configuration and Python syntax
+        working-directory: bitech
+        run: |
+          python -m json.tool user_data/config.freqai-traditional.json >/dev/null
+          python -m json.tool user_data/config.freqai-smc.json >/dev/null
+          python -m py_compile user_data/strategies/BitechTraditionalFreqAI.py
+          python -m py_compile user_data/strategies/BitechSMCFreqAI.py
+
+      - name: Pull FreqAI-enabled Freqtrade image
+        run: docker pull freqtradeorg/freqtrade:stable_freqai
+
+      - name: Download Binance futures candles
+        run: |
+          docker run --rm -v "$PWD/bitech/user_data:/freqtrade/user_data" freqtradeorg/freqtrade:stable_freqai download-data \
+            --config user_data/config.freqai-traditional.json \
+            --timerange 20261001-20261224 \
+            --timeframes 5m 15m 1h 1d \
+            --trading-mode futures
+
+      - name: Backtest traditional strategy with FreqAI
+        run: |
+          docker run --rm -v "$PWD/bitech/user_data:/freqtrade/user_data" freqtradeorg/freqtrade:stable_freqai backtesting \
+            --config user_data/config.freqai-traditional.json \
+            --strategy BitechTraditionalFreqAI \
+            --strategy-path user_data/strategies \
+            --freqaimodel LightGBMRegressor \
+            --timerange 20261101-20261224
+
+      - name: Backtest SMC strategy with FreqAI
+        run: |
+          docker run --rm -v "$PWD/bitech/user_data:/freqtrade/user_data" freqtradeorg/freqtrade:stable_freqai backtesting \
+            --config user_data/config.freqai-smc.json \
+            --strategy BitechSMCFreqAI \
+            --strategy-path user_data/strategies \
+            --freqaimodel LightGBMRegressor \
+            --timerange 20261101-20261224
+
+      - name: Upload FreqAI research outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bitech-freqai-research
+          path: |
+            bitech/user_data/backtest_results/
+            bitech/user_data/models/
+            bitech/user_data/logs/
+          if-no-files-found: warn
+          retention-days: 14
