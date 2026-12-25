@@ -55,11 +55,9 @@ jobs:
         run: |
           find src -maxdepth 1 -type f -name '*.php' -print0 | xargs -0 -n1 php -l
           php -l scripts/vst_execution_worker.php
-          php -l scripts/learning_engine_tests.php
           php scripts/signal_scoring_tests.php
           php scripts/smc_shadow_tests.php
           php scripts/vst_execution_unit_tests.php
-          php scripts/learning_engine_tests.php
 
       - name: Bootstrap VST ledger before scanning
         working-directory: bitech
@@ -77,7 +75,7 @@ jobs:
 
       # Save the report delivery marker immediately after the scan. This prevents a later
       # VST-worker failure from causing the same 12-hour learning report to be sent again.
-      - name: Persist scan and learning state before VST execution
+      - name: Persist scan state before VST execution
         if: success()
         working-directory: bitech
         run: |
@@ -90,14 +88,11 @@ jobs:
             src/futures_symbol_universe_cache.json \
             src/vst_execution_ledger.json \
             src/smc_shadow_state.json \
-            src/learning_state.json \
-            src/learning_models.json \
-            src/learning_delivery_failures.json
           if git diff --cached --quiet; then
             echo "No scan state changes to save."
             exit 0
           fi
-          git commit -m "chore(runtime): persist scan and learning report state"
+          git commit -m "chore(runtime): persist scan state"
           push_succeeded=0
           for attempt in 1 2 3; do
             git fetch origin main
@@ -117,7 +112,7 @@ jobs:
             echo "::error::Could not persist scan state after 3 attempts."
             exit 1
           fi
-          echo "Scan and learning report state saved before VST execution."
+          echo "Scan state saved before VST execution."
 
       - name: Execute new VST demo signals
         working-directory: bitech
@@ -146,9 +141,6 @@ jobs:
             src/futures_symbol_universe_cache.json \
             src/vst_execution_ledger.json \
             src/smc_shadow_state.json \
-            src/learning_state.json \
-            src/learning_models.json \
-            src/learning_delivery_failures.json
 
           if git diff --cached --quiet; then
             echo "No runtime state changes to save."
@@ -157,7 +149,7 @@ jobs:
 
           # Commit the staged JSON before rebasing; otherwise Git refuses to rebase
           # while the working tree contains the bot's modified tracked state files.
-          git commit -m "chore(runtime): persist Bitech BingX and learning state"
+          git commit -m "chore(runtime): persist Bitech BingX state"
 
           # This commit contains runtime JSON only. Rebase it onto the latest private
           # main so code/config changes made during a scan are never overwritten.
@@ -182,7 +174,7 @@ jobs:
             echo "::error::Could not persist runtime state after 3 attempts."
             exit 1
           fi
-          echo "Runtime JSON and learning state saved successfully."
+          echo "Runtime JSON state saved successfully."
 
       - name: Show recent bot log
         if: always()
