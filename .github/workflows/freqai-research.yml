@@ -43,6 +43,8 @@ jobs:
           BACKTEST_START=$(date -u -d '55 days ago' +%Y%m%d)
           END_DATE=$(date -u -d 'yesterday' +%Y%m%d)
           echo "data_timerange=$DATA_START-$END_DATE" >> "$GITHUB_OUTPUT"
+          echo "data_start=$DATA_START" >> "$GITHUB_OUTPUT"
+          echo "data_end=$END_DATE" >> "$GITHUB_OUTPUT"
           echo "backtest_timerange=$BACKTEST_START-$END_DATE" >> "$GITHUB_OUTPUT"
           echo "Research data: $DATA_START-$END_DATE"
           echo "Walk-forward backtest: $BACKTEST_START-$END_DATE"
@@ -54,8 +56,8 @@ jobs:
         run: |
           docker run --rm -v "$PWD/bitech/user_data:/freqtrade/user_data" -w /freqtrade freqtradeorg/freqtrade:stable_freqai \
             python /freqtrade/user_data/download_binance_vision.py \
-            --start ${{ steps.range.outputs.data_timerange }} \
-            --end ${{ steps.range.outputs.data_timerange }}
+            --start ${{ steps.range.outputs.data_start }} \
+            --end ${{ steps.range.outputs.data_end }}
 
       - name: Backtest traditional strategy with FreqAI
         run: |
