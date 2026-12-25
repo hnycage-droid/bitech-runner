@@ -1,20 +1,25 @@
-name: Bitech FreqAI Research (manual only)
+name: Bitech BingX-only ML Research (manual only)
 
 on:
   workflow_dispatch:
+    inputs:
+      days:
+        description: "Historical window in days (45-180)"
+        required: false
+        default: "85"
 
 permissions:
   contents: read
 
 jobs:
-  freqai-backtests:
+  bingx-only-research:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
       - name: Checkout public runner
         uses: actions/checkout@v4
 
-      - name: Checkout private Bitech research branch
+      - name: Checkout isolated private research branch
         uses: actions/checkout@v4
         with:
           repository: hnycage-droid/bitech-bingx
@@ -23,96 +28,52 @@ jobs:
           path: bitech
           persist-credentials: false
 
-      - name: Validate research configuration and Python syntax
-        working-directory: bitech
-        run: |
-          python -m json.tool user_data/config.freqai-traditional.json >/dev/null
-          python -m json.tool user_data/config.freqai-smc.json >/dev/null
-          python -m json.tool user_data/config.baseline-traditional.json >/dev/null
-          python -m json.tool user_data/config.baseline-smc.json >/dev/null
-          python -m py_compile user_data/download_bingx_swap.py
-          python -m py_compile user_data/strategies/BitechTraditionalFreqAI.py
-          python -m py_compile user_data/strategies/BitechSMCFreqAI.py
-          python -m py_compile user_data/strategies/BitechTraditionalBaseline.py
-          python -m py_compile user_data/strategies/BitechSMCBaseline.py
-          ! grep -R '"name": "binance"' user_data/config.*.json
-
-      - name: Calculate rolling research window
+      - name: Validate requested rolling window
         id: range
+        shell: bash
         run: |
-          DATA_START=$(date -u -d '85 days ago' +%Y%m%d)
-          BACKTEST_START=$(date -u -d '55 days ago' +%Y%m%d)
-          END_DATE=$(date -u -d 'yesterday' +%Y%m%d)
-          echo "data_timerange=$DATA_START-$END_DATE" >> "$GITHUB_OUTPUT"
-          echo "data_start=$DATA_START" >> "$GITHUB_OUTPUT"
-          echo "data_end=$END_DATE" >> "$GITHUB_OUTPUT"
-          echo "backtest_timerange=$BACKTEST_START-$END_DATE" >> "$GITHUB_OUTPUT"
-          echo "Research data: $DATA_START-$END_DATE"
-          echo "Walk-forward backtest: $BACKTEST_START-$END_DATE"
+          DAYS="${{ inputs.days }}"
+          [[ "$DAYS" =~ ^[0-9]+$ ]] || { echo "days must be an integer"; exit 1; }
+          (( DAYS >= 45 && DAYS <= 180 )) || { echo "days must be 45-180"; exit 1; }
+          END_DATE="$(date -u +%Y%m%d)"
+          START_DATE="$(date -u -d "$DAYS days ago" +%Y%m%d)"
+          echo "start=$START_DATE" >> "$GITHUB_OUTPUT"
+          echo "end=$END_DATE" >> "$GITHUB_OUTPUT"
 
-      - name: Prepare writable research directories
-        run: |
-          mkdir -p bitech/user_data/data/bitget/futures
-          mkdir -p bitech/user_data/backtest_results bitech/user_data/models bitech/user_data/logs
-          chmod -R a+rwX bitech/user_data
-
-      - name: Pull FreqAI-enabled Freqtrade image
-        run: docker pull freqtradeorg/freqtrade:stable_freqai
-
-      - name: Install host dependencies for BingX data downloader
+      - name: Install BingX-only ML research dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pandas pyarrow requests
+          pip install pandas numpy requests pyarrow lightgbm
 
-      - name: Download BingX public perpetual candles, mark prices and funding (no API keys)
+      - name: Compile research modules
+        working-directory: bitech
         run: |
-          python bitech/user_data/download_bingx_swap.py \
-            --start ${{ steps.range.outputs.data_start }} \
-            --end ${{ steps.range.outputs.data_end }} \
-            --output bitech/user_data/data/bitget/futures
+          python -m py_compile user_data/download_bingx_swap.py
+          python -m py_compile user_data/bingx_walkforward_research.py
 
-      - name: Backtest traditional strategy with FreqAI
+      - name: Download historical perpetual data from BingX only
+        working-directory: bitech
         run: |
-          docker run --rm -v "$PWD/bitech/user_data:/freqtrade/user_data" freqtradeorg/freqtrade:stable_freqai backtesting \
-            --config user_data/config.freqai-traditional.json \
-            --strategy BitechTraditionalFreqAI \
-            --strategy-path user_data/strategies \
-            --freqaimodel LightGBMRegressor \
-            --timerange ${{ steps.range.outputs.backtest_timerange }}
+          python user_data/download_bingx_swap.py \
+            --start "${{ steps.range.outputs.start }}" \
+            --end "${{ steps.range.outputs.end }}" \
+            --output user_data/data/bingx/perpetual
 
-      - name: Backtest traditional non-AI baseline
+      - name: Run walk-forward comparison for both strategies
+        working-directory: bitech
         run: |
-          docker run --rm -v "$PWD/bitech/user_data:/freqtrade/user_data" freqtradeorg/freqtrade:stable_freqai backtesting \
-            --config user_data/config.baseline-traditional.json \
-            --strategy BitechTraditionalBaseline \
-            --strategy-path user_data/strategies \
-            --timerange ${{ steps.range.outputs.backtest_timerange }}
+          python user_data/bingx_walkforward_research.py \
+            --start "${{ steps.range.outputs.start }}" \
+            --end "${{ steps.range.outputs.end }}" \
+            --output user_data/research-results.json
 
-      - name: Backtest SMC strategy with FreqAI
-        run: |
-          docker run --rm -v "$PWD/bitech/user_data:/freqtrade/user_data" freqtradeorg/freqtrade:stable_freqai backtesting \
-            --config user_data/config.freqai-smc.json \
-            --strategy BitechSMCFreqAI \
-            --strategy-path user_data/strategies \
-            --freqaimodel LightGBMRegressor \
-            --timerange ${{ steps.range.outputs.backtest_timerange }}
-
-      - name: Backtest SMC non-AI baseline
-        run: |
-          docker run --rm -v "$PWD/bitech/user_data:/freqtrade/user_data" freqtradeorg/freqtrade:stable_freqai backtesting \
-            --config user_data/config.baseline-smc.json \
-            --strategy BitechSMCBaseline \
-            --strategy-path user_data/strategies \
-            --timerange ${{ steps.range.outputs.backtest_timerange }}
-
-      - name: Upload FreqAI research outputs
+      - name: Upload BingX-only research report and source data
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: bitech-freqai-research
+          name: bitech-bingx-only-research
           path: |
-            bitech/user_data/backtest_results/
-            bitech/user_data/models/
-            bitech/user_data/logs/
+            bitech/user_data/research-results.json
+            bitech/user_data/data/bingx/perpetual/
           if-no-files-found: warn
           retention-days: 14
