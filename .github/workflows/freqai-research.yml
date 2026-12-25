@@ -56,6 +56,11 @@ jobs:
           python -m py_compile user_data/download_bingx_swap.py
           python -m py_compile user_data/bingx_walkforward_research.py
 
+      - name: Run research metric unit tests
+        working-directory: bitech
+        run: |
+          python -m unittest user_data/test_bingx_walkforward_research.py -v
+
       - name: Download historical perpetual data from BingX only
         working-directory: bitech
         run: |
