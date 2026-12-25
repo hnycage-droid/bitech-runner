@@ -31,6 +31,17 @@ jobs:
           python -m py_compile user_data/strategies/BitechTraditionalFreqAI.py
           python -m py_compile user_data/strategies/BitechSMCFreqAI.py
 
+      - name: Calculate rolling research window
+        id: range
+        run: |
+          DATA_START=$(date -u -d '85 days ago' +%Y%m%d)
+          BACKTEST_START=$(date -u -d '55 days ago' +%Y%m%d)
+          END_DATE=$(date -u +%Y%m%d)
+          echo "data_timerange=$DATA_START-$END_DATE" >> "$GITHUB_OUTPUT"
+          echo "backtest_timerange=$BACKTEST_START-$END_DATE" >> "$GITHUB_OUTPUT"
+          echo "Research data: $DATA_START-$END_DATE"
+          echo "Walk-forward backtest: $BACKTEST_START-$END_DATE"
+
       - name: Pull FreqAI-enabled Freqtrade image
         run: docker pull freqtradeorg/freqtrade:stable_freqai
 
@@ -38,7 +49,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD/bitech/user_data:/freqtrade/user_data" freqtradeorg/freqtrade:stable_freqai download-data \
             --config user_data/config.freqai-traditional.json \
-            --timerange 20261001-20261224 \
+            --timerange ${{ steps.range.outputs.data_timerange }} \
             --timeframes 5m 15m 1h 1d \
             --trading-mode futures
 
@@ -49,7 +60,7 @@ jobs:
             --strategy BitechTraditionalFreqAI \
             --strategy-path user_data/strategies \
             --freqaimodel LightGBMRegressor \
-            --timerange 20261101-20261224
+            --timerange ${{ steps.range.outputs.backtest_timerange }}
 
       - name: Backtest SMC strategy with FreqAI
         run: |
