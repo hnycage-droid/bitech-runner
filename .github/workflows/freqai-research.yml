@@ -28,8 +28,12 @@ jobs:
         run: |
           python -m json.tool user_data/config.freqai-traditional.json >/dev/null
           python -m json.tool user_data/config.freqai-smc.json >/dev/null
+          python -m json.tool user_data/config.baseline-traditional.json >/dev/null
+          python -m json.tool user_data/config.baseline-smc.json >/dev/null
           python -m py_compile user_data/strategies/BitechTraditionalFreqAI.py
           python -m py_compile user_data/strategies/BitechSMCFreqAI.py
+          python -m py_compile user_data/strategies/BitechTraditionalBaseline.py
+          python -m py_compile user_data/strategies/BitechSMCBaseline.py
 
       - name: Calculate rolling research window
         id: range
@@ -62,6 +66,14 @@ jobs:
             --freqaimodel LightGBMRegressor \
             --timerange ${{ steps.range.outputs.backtest_timerange }}
 
+      - name: Backtest traditional non-AI baseline
+        run: |
+          docker run --rm -v "$PWD/bitech/user_data:/freqtrade/user_data" freqtradeorg/freqtrade:stable_freqai backtesting \\
+            --config user_data/config.baseline-traditional.json \\
+            --strategy BitechTraditionalBaseline \\
+            --strategy-path user_data/strategies \\
+            --timerange ${{ steps.range.outputs.backtest_timerange }}
+
       - name: Backtest SMC strategy with FreqAI
         run: |
           docker run --rm -v "$PWD/bitech/user_data:/freqtrade/user_data" freqtradeorg/freqtrade:stable_freqai backtesting \
@@ -69,6 +81,14 @@ jobs:
             --strategy BitechSMCFreqAI \
             --strategy-path user_data/strategies \
             --freqaimodel LightGBMRegressor \
+            --timerange ${{ steps.range.outputs.backtest_timerange }}
+
+      - name: Backtest SMC non-AI baseline
+        run: |
+          docker run --rm -v "$PWD/bitech/user_data:/freqtrade/user_data" freqtradeorg/freqtrade:stable_freqai backtesting \\
+            --config user_data/config.baseline-smc.json \\
+            --strategy BitechSMCBaseline \\
+            --strategy-path user_data/strategies \\
             --timerange ${{ steps.range.outputs.backtest_timerange }}
 
       - name: Upload FreqAI research outputs
