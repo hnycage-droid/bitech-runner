@@ -69,7 +69,7 @@ jobs:
             --strategy BitechSMCFreqAI \
             --strategy-path user_data/strategies \
             --freqaimodel LightGBMRegressor \
-            --timerange 20261101-20261224
+            --timerange ${{ steps.range.outputs.backtest_timerange }}
 
       - name: Upload FreqAI research outputs
         if: always()
