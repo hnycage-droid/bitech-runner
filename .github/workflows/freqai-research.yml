@@ -68,10 +68,10 @@ jobs:
 
       - name: Backtest traditional non-AI baseline
         run: |
-          docker run --rm -v "$PWD/bitech/user_data:/freqtrade/user_data" freqtradeorg/freqtrade:stable_freqai backtesting \\
-            --config user_data/config.baseline-traditional.json \\
-            --strategy BitechTraditionalBaseline \\
-            --strategy-path user_data/strategies \\
+          docker run --rm -v "$PWD/bitech/user_data:/freqtrade/user_data" freqtradeorg/freqtrade:stable_freqai backtesting \
+            --config user_data/config.baseline-traditional.json \
+            --strategy BitechTraditionalBaseline \
+            --strategy-path user_data/strategies \
             --timerange ${{ steps.range.outputs.backtest_timerange }}
 
       - name: Backtest SMC strategy with FreqAI
@@ -85,10 +85,10 @@ jobs:
 
       - name: Backtest SMC non-AI baseline
         run: |
-          docker run --rm -v "$PWD/bitech/user_data:/freqtrade/user_data" freqtradeorg/freqtrade:stable_freqai backtesting \\
-            --config user_data/config.baseline-smc.json \\
-            --strategy BitechSMCBaseline \\
-            --strategy-path user_data/strategies \\
+          docker run --rm -v "$PWD/bitech/user_data:/freqtrade/user_data" freqtradeorg/freqtrade:stable_freqai backtesting \
+            --config user_data/config.baseline-smc.json \
+            --strategy BitechSMCBaseline \
+            --strategy-path user_data/strategies \
             --timerange ${{ steps.range.outputs.backtest_timerange }}
 
       - name: Upload FreqAI research outputs
