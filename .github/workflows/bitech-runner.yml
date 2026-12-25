@@ -71,7 +71,7 @@ jobs:
         run: php src/bibot.php
 
       # Save the report delivery marker immediately after the scan. This prevents a later
-      # VST-worker failure from causing the same 12-hour learning report to be sent again.
+
       - name: Persist scan state before VST execution
         if: success()
         working-directory: bitech
@@ -130,7 +130,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          # Stage every runtime ledger, including the learning engine's durable memory.
           git add \
             src/signal_state.json \
             src/signal_trades.json \
