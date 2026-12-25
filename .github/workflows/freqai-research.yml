@@ -7,6 +7,10 @@ on:
         description: "Historical window in days (45-180)"
         required: false
         default: "85"
+      max_pairs:
+        description: "Maximum active BingX crypto perpetual pairs (3-80)"
+        required: false
+        default: "80"
 
 permissions:
   contents: read
@@ -54,6 +58,7 @@ jobs:
         working-directory: bitech
         run: |
           python -m py_compile user_data/download_bingx_swap.py
+          python -m py_compile user_data/download_bingx_universe.py
           python -m py_compile user_data/bingx_walkforward_research.py
 
       - name: Run research metric unit tests
@@ -64,9 +69,13 @@ jobs:
       - name: Download historical perpetual data from BingX only
         working-directory: bitech
         run: |
-          python user_data/download_bingx_swap.py \
+          MAX_PAIRS="${{ inputs.max_pairs }}"
+          [[ "$MAX_PAIRS" =~ ^[0-9]+$ ]] || { echo "max_pairs must be an integer"; exit 1; }
+          (( MAX_PAIRS >= 3 && MAX_PAIRS <= 80 )) || { echo "max_pairs must be 3-80"; exit 1; }
+          python user_data/download_bingx_universe.py \
             --start "${{ steps.range.outputs.start }}" \
             --end "${{ steps.range.outputs.end }}" \
+            --max-pairs "$MAX_PAIRS" \
             --output user_data/data/bingx/perpetual
 
       - name: Run walk-forward comparison for both strategies
