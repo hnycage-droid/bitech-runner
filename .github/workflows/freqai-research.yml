@@ -35,7 +35,7 @@ jobs:
           DAYS="${{ inputs.days }}"
           [[ "$DAYS" =~ ^[0-9]+$ ]] || { echo "days must be an integer"; exit 1; }
           (( DAYS >= 45 && DAYS <= 180 )) || { echo "days must be 45-180"; exit 1; }
-          END_DATE="$(date -u +%Y%m%d)"
+          END_DATE="$(date -u -d 'yesterday' +%Y%m%d)"
           START_DATE="$(date -u -d "$DAYS days ago" +%Y%m%d)"
           echo "start=$START_DATE" >> "$GITHUB_OUTPUT"
           echo "end=$END_DATE" >> "$GITHUB_OUTPUT"
