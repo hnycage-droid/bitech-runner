@@ -52,7 +52,7 @@ jobs:
 
       - name: Prepare writable research directories
         run: |
-          mkdir -p bitech/user_data/data/bybit/futures
+          mkdir -p bitech/user_data/data/bitget/futures
           mkdir -p bitech/user_data/backtest_results bitech/user_data/models bitech/user_data/logs
           chmod -R a+rwX bitech/user_data
 
@@ -69,7 +69,7 @@ jobs:
           python bitech/user_data/download_bingx_swap.py \
             --start ${{ steps.range.outputs.data_start }} \
             --end ${{ steps.range.outputs.data_end }} \
-            --output bitech/user_data/data/bybit/futures
+            --output bitech/user_data/data/bitget/futures
 
       - name: Backtest traditional strategy with FreqAI
         run: |
