@@ -28,6 +28,12 @@ jobs:
           path: bitech
           persist-credentials: false
 
+      - name: Set up stable Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
       - name: Validate requested rolling window
         id: range
         shell: bash
@@ -43,7 +49,7 @@ jobs:
       - name: Install BingX-only ML research dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pandas numpy requests pyarrow lightgbm
+          python -m pip install pandas numpy requests pyarrow lightgbm scikit-learn
 
       - name: Compile research modules
         working-directory: bitech
