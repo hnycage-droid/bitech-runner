@@ -84,7 +84,7 @@ jobs:
             src/signal_report_state.json \
             src/futures_symbol_universe_cache.json \
             src/vst_execution_ledger.json \
-            src/smc_shadow_state.json \
+            src/smc_shadow_state.json
           if git diff --cached --quiet; then
             echo "No scan state changes to save."
             exit 0
@@ -136,7 +136,7 @@ jobs:
             src/signal_report_state.json \
             src/futures_symbol_universe_cache.json \
             src/vst_execution_ledger.json \
-            src/smc_shadow_state.json \
+            src/smc_shadow_state.json
 
           if git diff --cached --quiet; then
             echo "No runtime state changes to save."
