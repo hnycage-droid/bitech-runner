@@ -30,6 +30,7 @@ jobs:
           python -m json.tool user_data/config.freqai-smc.json >/dev/null
           python -m json.tool user_data/config.baseline-traditional.json >/dev/null
           python -m json.tool user_data/config.baseline-smc.json >/dev/null
+          python -m py_compile user_data/download_binance_vision.py
           python -m py_compile user_data/strategies/BitechTraditionalFreqAI.py
           python -m py_compile user_data/strategies/BitechSMCFreqAI.py
           python -m py_compile user_data/strategies/BitechTraditionalBaseline.py
@@ -40,7 +41,7 @@ jobs:
         run: |
           DATA_START=$(date -u -d '85 days ago' +%Y%m%d)
           BACKTEST_START=$(date -u -d '55 days ago' +%Y%m%d)
-          END_DATE=$(date -u +%Y%m%d)
+          END_DATE=$(date -u -d 'yesterday' +%Y%m%d)
           echo "data_timerange=$DATA_START-$END_DATE" >> "$GITHUB_OUTPUT"
           echo "backtest_timerange=$BACKTEST_START-$END_DATE" >> "$GITHUB_OUTPUT"
           echo "Research data: $DATA_START-$END_DATE"
@@ -49,13 +50,12 @@ jobs:
       - name: Pull FreqAI-enabled Freqtrade image
         run: docker pull freqtradeorg/freqtrade:stable_freqai
 
-      - name: Download Binance futures candles
+      - name: Download Binance Vision futures archives (no REST API)
         run: |
-          docker run --rm -v "$PWD/bitech/user_data:/freqtrade/user_data" freqtradeorg/freqtrade:stable_freqai download-data \
-            --config user_data/config.freqai-traditional.json \
-            --timerange ${{ steps.range.outputs.data_timerange }} \
-            --timeframes 5m 15m 1h 1d \
-            --trading-mode futures
+          docker run --rm -v "$PWD/bitech/user_data:/freqtrade/user_data" -w /freqtrade freqtradeorg/freqtrade:stable_freqai \
+            python /freqtrade/user_data/download_binance_vision.py \
+            --start ${{ steps.range.outputs.data_timerange }} \
+            --end ${{ steps.range.outputs.data_timerange }}
 
       - name: Backtest traditional strategy with FreqAI
         run: |
