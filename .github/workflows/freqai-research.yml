@@ -30,11 +30,12 @@ jobs:
           python -m json.tool user_data/config.freqai-smc.json >/dev/null
           python -m json.tool user_data/config.baseline-traditional.json >/dev/null
           python -m json.tool user_data/config.baseline-smc.json >/dev/null
-          python -m py_compile user_data/download_binance_vision.py
+          python -m py_compile user_data/download_bingx_swap.py
           python -m py_compile user_data/strategies/BitechTraditionalFreqAI.py
           python -m py_compile user_data/strategies/BitechSMCFreqAI.py
           python -m py_compile user_data/strategies/BitechTraditionalBaseline.py
           python -m py_compile user_data/strategies/BitechSMCBaseline.py
+          ! grep -R '"name": "binance"' user_data/config.*.json
 
       - name: Calculate rolling research window
         id: range
@@ -52,10 +53,10 @@ jobs:
       - name: Pull FreqAI-enabled Freqtrade image
         run: docker pull freqtradeorg/freqtrade:stable_freqai
 
-      - name: Download Binance Vision futures archives (no REST API)
+      - name: Download BingX public perpetual candles, mark prices and funding (no API keys)
         run: |
-          docker run --rm -v "$PWD/bitech/user_data:/freqtrade/user_data" -w /freqtrade freqtradeorg/freqtrade:stable_freqai \
-            python /freqtrade/user_data/download_binance_vision.py \
+          docker run --rm --entrypoint python -v "$PWD/bitech/user_data:/freqtrade/user_data" -w /freqtrade freqtradeorg/freqtrade:stable_freqai \
+            /freqtrade/user_data/download_bingx_swap.py \
             --start ${{ steps.range.outputs.data_start }} \
             --end ${{ steps.range.outputs.data_end }}
 
