@@ -77,7 +77,7 @@ jobs:
         working-directory: bitech-src
         run: |
           python user_data/ai_assistant/smc_snapshot_enricher.py user_data/ai_assistant/data/traditional_snapshots.jsonl --output user_data/ai_assistant/data/smc_enriched_snapshots.jsonl --workers 4 > user_data/ai_assistant/data/smc-enrichment-summary.json
-          python user_data/ai_assistant/validate_smc_snapshots.py user_data/ai_assistant/data/smc_enriched_snapshots.jsonl --output user_data/ai_assistant/data/smc-validation-report.json
+          python user_data/ai_assistant/validate_smc_snapshots.py user_data/ai_assistant/data/smc_enriched_snapshots.jsonl > user_data/ai_assistant/data/smc-validation-report.json
           python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["accepted"] > 0 and d["rejected"] == 0, f"SMC validation failed: {d}"' user_data/ai_assistant/data/smc-validation-report.json
           cat user_data/ai_assistant/data/smc-enrichment-summary.json >> "$GITHUB_STEP_SUMMARY"
           cat user_data/ai_assistant/data/smc-validation-report.json >> "$GITHUB_STEP_SUMMARY"
