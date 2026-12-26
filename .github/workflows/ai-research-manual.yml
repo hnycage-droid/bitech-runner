@@ -55,6 +55,6 @@ jobs:
           php user_data/smc_replay_test.php
           php -l user_data/traditional_replay_test.php
           php user_data/traditional_replay_test.php
-          python -m py_compile user_data/smc_replay.py user_data/bingx_walkforward_research.py user_data/ai_assistant/validate_traditional_snapshots.py user_data/ai_assistant/traditional_sequential_replay.py user_data/ai_assistant/traditional_snapshot_collector.py user_data/ai_assistant/verify_snapshot_provenance.py
+          python -m py_compile user_data/smc_replay.py user_data/bingx_walkforward_research.py user_data/ai_assistant/validate_traditional_snapshots.py user_data/ai_assistant/traditional_sequential_replay.py user_data/ai_assistant/traditional_snapshot_collector.py user_data/ai_assistant/verify_snapshot_provenance.py user_data/ai_assistant/smc_snapshot_enricher.py user_data/ai_assistant/validate_smc_snapshots.py
           python -m pytest -q user_data/ai_assistant/test_*.py
           echo '{"daily":[],"hourly":[],"entry":[]}' | php user_data/smc_replay_bridge.php | grep -x null
