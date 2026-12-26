@@ -101,7 +101,7 @@ def summarize(source):
             "top_model_features": top_features,
             "candidate_action": "PAPER_SHADOW_CANDIDATE_ONLY" if candidate_pass else "DO_NOT_CHANGE_PRODUCTION",
         },
-        "overall_decision": "RESEARCH_CANDIDATE_ONLY" if candidate_pass else "INSUFFICIENT_EVIDENCE_OR_NO_EDGE",
+        "overall_decision": "PARTIAL_RESEARCH_ONLY_TRADITIONAL_BLOCKED" if candidate_pass else "NO_VALIDATED_EDGE_OR_INSUFFICIENT_EVIDENCE_TRADITIONAL_BLOCKED",
         "production_changes_applied": False,
         "live_bot_or_telegram_accessed": False,
         "limitations": [
