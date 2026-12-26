@@ -33,7 +33,7 @@ def test_candidate_passes_only_with_sample_and_fold_stability():
 def test_insufficient_sample_never_passes_even_with_positive_expectancy():
     report=mod.summarize(source_with_folds(trades=2))
     assert report["smc"]["status"]=="NO_VALIDATED_IMPROVEMENT"
-    assert report["overall_decision"]=="INSUFFICIENT_EVIDENCE_OR_NO_EDGE"
+    assert report["overall_decision"]=="NO_VALIDATED_EDGE_OR_INSUFFICIENT_EVIDENCE_TRADITIONAL_BLOCKED"
 
 def test_negative_cost_adjusted_expectancy_fails_gate():
     report=mod.summarize(source_with_folds(ai_expectancy=-0.001))
