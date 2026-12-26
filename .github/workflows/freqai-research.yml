@@ -1,22 +1,86 @@
-name: Bitech AI study saved snapshots (manual)
+name: Bitech AI final offline research (manual only)
 
 on:
   workflow_dispatch:
+    inputs:
+      days:
+        description: "Historical BingX window in days (45-180; default 85)"
+        required: false
+        default: "85"
 
 permissions:
   contents: read
   actions: read
 
+concurrency:
+  group: bitech-ai-final-research
+  cancel-in-progress: false
+
 jobs:
-  study:
+  final-ai-research:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 180
+    env:
+      PYTHONUNBUFFERED: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout public runner
+        uses: actions/checkout@v4
+
+      - name: Checkout isolated AI research source
+        uses: actions/checkout@v4
+        with:
+          repository: hnycage-droid/bitech-bingx
+          ref: freqai-integration
+          token: ${{ secrets.BITECH_REPO_TOKEN }}
+          path: bitech-src
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Restore latest successful collection artifact
+          cache: pip
+          cache-dependency-path: bitech-src/requirements-research.txt
+
+      - name: Set up PHP for copied offline strategy bridges
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          tools: none
+          coverage: none
+
+      - name: Validate requested history window
+        id: dates
+        shell: bash
+        run: |
+          set -euo pipefail
+          DAYS="${{ inputs.days }}"
+          [[ "$DAYS" =~ ^[0-9]+$ ]] || { echo "days must be an integer"; exit 1; }
+          (( DAYS >= 45 && DAYS <= 180 )) || { echo "days must be between 45 and 180"; exit 1; }
+          END="$(date -u -d 'yesterday' +%Y%m%d)"
+          START="$(date -u -d "$DAYS days ago" +%Y%m%d)"
+          echo "start=$START" >> "$GITHUB_OUTPUT"
+          echo "end=$END" >> "$GITHUB_OUTPUT"
+          echo "Research window: $START to $END (UTC)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install isolated research dependencies
+        working-directory: bitech-src
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pandas numpy requests pyarrow lightgbm scikit-learn pytest
+
+      - name: Verify source snapshots and offline strategy tests
+        working-directory: bitech-src
+        run: |
+          python user_data/ai_assistant/verify_snapshot_provenance.py
+          python -m py_compile user_data/download_bingx_universe.py user_data/bingx_walkforward_research.py user_data/smc_replay.py
+          php -l user_data/smc_replay_bridge.php
+          php -l user_data/ai_assistant/traditional_full_replay_bridge.php
+          python -m pytest -q user_data/test_bingx_walkforward_research.py user_data/ai_assistant/test_*.py
+          php user_data/smc_replay_test.php
+          php user_data/traditional_replay_test.php
+
+      - name: Audit latest saved 80-symbol snapshot collection
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -28,7 +92,7 @@ jobs:
           FOUND=0
           for RUN_ID in $RUN_IDS; do
             rm -rf snapshots/*
-            if gh run download "$RUN_ID" --name bitech-ai-snapshot-dataset --dir snapshots; then
+            if gh run download "$RUN_ID" --name bitech-ai-snapshot-dataset --dir snapshots >/dev/null 2>&1; then
               if [ -s snapshots/traditional_snapshots.jsonl ] && [ -s snapshots/smc_enriched_snapshots.jsonl ]; then
                 echo "SOURCE_RUN=$RUN_ID" >> "$GITHUB_ENV"
                 FOUND=1
@@ -36,18 +100,50 @@ jobs:
               fi
             fi
           done
-          [ "$FOUND" = 1 ] || { echo "No complete saved dataset found"; exit 1; }
-          echo "Using saved collection run $RUN_ID" >> "$GITHUB_STEP_SUMMARY"
-      - name: Study saved snapshots only
+          [ "$FOUND" = 1 ] || { echo "No complete saved snapshot dataset found"; exit 1; }
+          echo "Snapshot audit source run: $RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run saved-snapshot data-quality audit
         run: |
           python research/offline_snapshot_study.py \
             --traditional snapshots/traditional_snapshots.jsonl \
             --smc snapshots/smc_enriched_snapshots.jsonl \
-            --output study-report.json
-      - name: Save study report
+            --output snapshot-audit.json
+
+      - name: Download historical BingX public market data
+        working-directory: bitech-src
+        run: |
+          python user_data/download_bingx_universe.py \
+            --start "${{ steps.dates.outputs.start }}" \
+            --end "${{ steps.dates.outputs.end }}" \
+            --output user_data/data/bingx/perpetual
+
+      - name: Run chronological SMC walk-forward and Traditional parity audit
+        working-directory: bitech-src
+        run: |
+          python user_data/bingx_walkforward_research.py \
+            --start "${{ steps.dates.outputs.start }}" \
+            --end "${{ steps.dates.outputs.end }}" \
+            --output user_data/research-results.json
+
+      - name: Apply conservative evidence gate and create final report
+        run: |
+          python research/finalize_research_report.py \
+            --input bitech-src/user_data/research-results.json \
+            --json final-ai-report.json \
+            --markdown final-ai-report.md
+          cat final-ai-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload final research package
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: bitech-ai-offline-study
-          path: study-report.json
-          if-no-files-found: error
+          name: bitech-ai-final-research
+          path: |
+            final-ai-report.json
+            final-ai-report.md
+            snapshot-audit.json
+            bitech-src/user_data/research-results.json
+            bitech-src/user_data/data/bingx/perpetual/universe.json
+          if-no-files-found: warn
           retention-days: 30
