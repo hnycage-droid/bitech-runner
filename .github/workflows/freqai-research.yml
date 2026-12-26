@@ -1,91 +1,53 @@
-name: Bitech BingX-only ML Research (manual only)
+name: Bitech AI study saved snapshots (manual)
 
 on:
   workflow_dispatch:
-    inputs:
-      days:
-        description: "Historical window in days (45-180)"
-        required: false
-        default: "85"
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  bingx-only-research:
+  study:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 30
     steps:
-      - name: Checkout public runner
-        uses: actions/checkout@v4
-
-      - name: Checkout isolated private research branch
-        uses: actions/checkout@v4
-        with:
-          repository: hnycage-droid/bitech-bingx
-          ref: freqai-integration
-          token: ${{ secrets.BITECH_REPO_TOKEN }}
-          path: bitech
-          persist-credentials: false
-
-      - name: Set up stable Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Validate requested rolling window
-        id: range
+      - name: Restore latest successful collection artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
-          DAYS="${{ inputs.days }}"
-          [[ "$DAYS" =~ ^[0-9]+$ ]] || { echo "days must be an integer"; exit 1; }
-          (( DAYS >= 45 && DAYS <= 180 )) || { echo "days must be 45-180"; exit 1; }
-          END_DATE="$(date -u -d 'yesterday' +%Y%m%d)"
-          START_DATE="$(date -u -d "$DAYS days ago" +%Y%m%d)"
-          echo "start=$START_DATE" >> "$GITHUB_OUTPUT"
-          echo "end=$END_DATE" >> "$GITHUB_OUTPUT"
-
-      - name: Install BingX-only ML research dependencies
+          set -euo pipefail
+          mkdir -p snapshots
+          RUN_IDS="$(gh run list --workflow ai-market-data-capture.yml --status success --limit 10 --json databaseId --jq '.[].databaseId')"
+          FOUND=0
+          for RUN_ID in $RUN_IDS; do
+            rm -rf snapshots/*
+            if gh run download "$RUN_ID" --name bitech-ai-snapshot-dataset --dir snapshots; then
+              if [ -s snapshots/traditional_snapshots.jsonl ] && [ -s snapshots/smc_enriched_snapshots.jsonl ]; then
+                echo "SOURCE_RUN=$RUN_ID" >> "$GITHUB_ENV"
+                FOUND=1
+                break
+              fi
+            fi
+          done
+          [ "$FOUND" = 1 ] || { echo "No complete saved dataset found"; exit 1; }
+          echo "Using saved collection run $RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+      - name: Study saved snapshots only
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install pandas numpy requests pyarrow lightgbm scikit-learn
-
-      - name: Compile research modules
-        working-directory: bitech
-        run: |
-          python -m py_compile user_data/download_bingx_swap.py
-          python -m py_compile user_data/download_bingx_universe.py
-          python -m py_compile user_data/bingx_walkforward_research.py
-
-      - name: Run research metric unit tests
-        working-directory: bitech
-        run: |
-          python -m unittest user_data/test_bingx_walkforward_research.py -v
-
-      - name: Download historical perpetual data from BingX only
-        working-directory: bitech
-        run: |
-          python user_data/download_bingx_universe.py \
-            --config src/config.php \
-            --start "${{ steps.range.outputs.start }}" \
-            --end "${{ steps.range.outputs.end }}" \
-            --output user_data/data/bingx/perpetual
-
-      - name: Run walk-forward comparison for both strategies
-        working-directory: bitech
-        run: |
-          python user_data/bingx_walkforward_research.py \
-            --start "${{ steps.range.outputs.start }}" \
-            --end "${{ steps.range.outputs.end }}" \
-            --output user_data/research-results.json
-
-      - name: Upload BingX-only research report and source data
-        if: always()
+          python research/offline_snapshot_study.py \
+            --traditional snapshots/traditional_snapshots.jsonl \
+            --smc snapshots/smc_enriched_snapshots.jsonl \
+            --output study-report.json
+      - name: Save study report
         uses: actions/upload-artifact@v4
         with:
-          name: bitech-bingx-only-research
-          path: |
-            bitech/user_data/research-results.json
-            bitech/user_data/data/bingx/perpetual/
-          if-no-files-found: warn
-          retention-days: 14
+          name: bitech-ai-offline-study
+          path: study-report.json
+          if-no-files-found: error
+          retention-days: 30
