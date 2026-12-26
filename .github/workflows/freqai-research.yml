@@ -78,6 +78,9 @@ jobs:
           php user_data/smc_replay_test.php
           php user_data/traditional_replay_test.php
 
+      - name: Test final report acceptance gate
+        run: python -m pytest -q research/test_finalize_research_report.py
+
       - name: Audit latest saved 80-symbol snapshot collection
         env:
           GH_TOKEN: ${{ github.token }}
