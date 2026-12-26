@@ -14,7 +14,7 @@ concurrency:
 jobs:
   capture-public-market-data:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Checkout private AI research branch
         uses: actions/checkout@v4
@@ -37,7 +37,7 @@ jobs:
         working-directory: bitech-src
         run: |
           python user_data/ai_assistant/verify_snapshot_provenance.py
-          python -m py_compile user_data/ai_assistant/traditional_snapshot_collector.py user_data/ai_assistant/validate_traditional_snapshots.py
+          python -m py_compile user_data/ai_assistant/traditional_snapshot_collector.py user_data/ai_assistant/validate_traditional_snapshots.py user_data/ai_assistant/smc_snapshot_enricher.py user_data/ai_assistant/validate_smc_snapshots.py
           python -m pytest -q user_data/ai_assistant/test_*.py
 
       - name: Restore the latest accumulated snapshot dataset
@@ -73,7 +73,16 @@ jobs:
           cat user_data/ai_assistant/data/capture-summary.json >> "$GITHUB_STEP_SUMMARY"
           cat user_data/ai_assistant/data/validation-report.json >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Archive cumulative research dataset
+      - name: Enrich SMC histories from BingX public data
+        working-directory: bitech-src
+        run: |
+          python user_data/ai_assistant/smc_snapshot_enricher.py user_data/ai_assistant/data/traditional_snapshots.jsonl --output user_data/ai_assistant/data/smc_enriched_snapshots.jsonl --workers 4 > user_data/ai_assistant/data/smc-enrichment-summary.json
+          python user_data/ai_assistant/validate_smc_snapshots.py user_data/ai_assistant/data/smc_enriched_snapshots.jsonl --output user_data/ai_assistant/data/smc-validation-report.json
+          python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["accepted"] > 0 and d["rejected"] == 0, f"SMC validation failed: {d}"' user_data/ai_assistant/data/smc-validation-report.json
+          cat user_data/ai_assistant/data/smc-enrichment-summary.json >> "$GITHUB_STEP_SUMMARY"
+          cat user_data/ai_assistant/data/smc-validation-report.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Archive cumulative raw and enriched research datasets
         uses: actions/upload-artifact@v4
         with:
           name: bitech-ai-snapshot-dataset
@@ -81,5 +90,8 @@ jobs:
             bitech-src/user_data/ai_assistant/data/traditional_snapshots.jsonl
             bitech-src/user_data/ai_assistant/data/capture-summary.json
             bitech-src/user_data/ai_assistant/data/validation-report.json
+            bitech-src/user_data/ai_assistant/data/smc_enriched_snapshots.jsonl
+            bitech-src/user_data/ai_assistant/data/smc-enrichment-summary.json
+            bitech-src/user_data/ai_assistant/data/smc-validation-report.json
           if-no-files-found: error
           retention-days: 90
