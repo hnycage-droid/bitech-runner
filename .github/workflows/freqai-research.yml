@@ -39,8 +39,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: bitech-src/requirements-research.txt
 
       - name: Set up PHP for copied offline strategy bridges
         uses: shivammathur/setup-php@v2
