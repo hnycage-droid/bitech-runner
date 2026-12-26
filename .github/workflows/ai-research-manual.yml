@@ -19,7 +19,7 @@ jobs:
         with:
           repository: hnycage-droid/bitech-bingx
           ref: freqai-integration
-          token: ${{ secrets.BITECH_BINGX_READ_TOKEN }}
+          token: ${{ secrets.BITECH_REPO_TOKEN }}
           path: bitech-src
           persist-credentials: false
 
