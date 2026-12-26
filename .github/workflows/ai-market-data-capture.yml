@@ -43,6 +43,7 @@ jobs:
       - name: Restore the latest accumulated snapshot dataset
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: hnycage-droid/bitech-runner
         run: |
           mkdir -p "$RUNNER_TEMP/previous-snapshots"
           mkdir -p bitech-src/user_data/ai_assistant/data
