@@ -1,0 +1,84 @@
+name: Bitech AI market data capture (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: bitech-ai-market-data-capture
+  cancel-in-progress: false
+
+jobs:
+  capture-public-market-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout private AI research branch
+        uses: actions/checkout@v4
+        with:
+          repository: hnycage-droid/bitech-bingx
+          ref: freqai-integration
+          token: ${{ secrets.BITECH_REPO_TOKEN }}
+          path: bitech-src
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+
+      - name: Install research dependencies
+        run: python -m pip install requests pytest
+
+      - name: Verify isolated source and collector tests
+        working-directory: bitech-src
+        run: |
+          python user_data/ai_assistant/verify_snapshot_provenance.py
+          python -m py_compile user_data/ai_assistant/traditional_snapshot_collector.py user_data/ai_assistant/validate_traditional_snapshots.py
+          python -m pytest -q user_data/ai_assistant/test_*.py
+
+      - name: Restore the latest accumulated snapshot dataset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/previous-snapshots"
+          mkdir -p bitech-src/user_data/ai_assistant/data
+          DATA_FILE="bitech-src/user_data/ai_assistant/data/traditional_snapshots.jsonl"
+          touch "$DATA_FILE"
+          RUN_IDS="$(gh run list --workflow ai-market-data-capture.yml --status success --limit 10 --json databaseId --jq '.[].databaseId')"
+          for RUN_ID in $RUN_IDS; do
+            rm -rf "$RUNNER_TEMP/previous-snapshots"/*
+            if gh run download "$RUN_ID" --name bitech-ai-snapshot-dataset --dir "$RUNNER_TEMP/previous-snapshots" >/dev/null 2>&1; then
+              PREVIOUS_FILE="$(find "$RUNNER_TEMP/previous-snapshots" -type f -name traditional_snapshots.jsonl -print -quit)"
+              if [ -n "$PREVIOUS_FILE" ]; then
+                cp "$PREVIOUS_FILE" "$DATA_FILE"
+                echo "Restored accumulated dataset from successful capture run $RUN_ID."
+                break
+              fi
+            fi
+          done
+          if [ ! -s "$DATA_FILE" ]; then
+            echo "No previous retained dataset found; starting a new forward-only dataset."
+          fi
+
+      - name: Capture one forward-only BingX public-data cycle
+        working-directory: bitech-src
+        run: |
+          python user_data/ai_assistant/traditional_snapshot_collector.py --once --workers 4 --output user_data/ai_assistant/data/traditional_snapshots.jsonl > user_data/ai_assistant/data/capture-summary.json
+          python user_data/ai_assistant/validate_traditional_snapshots.py user_data/ai_assistant/data/traditional_snapshots.jsonl --output user_data/ai_assistant/data/validation-report.json
+          cat user_data/ai_assistant/data/capture-summary.json >> "$GITHUB_STEP_SUMMARY"
+          cat user_data/ai_assistant/data/validation-report.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Archive cumulative research dataset
+        uses: actions/upload-artifact@v4
+        with:
+          name: bitech-ai-snapshot-dataset
+          path: |
+            bitech-src/user_data/ai_assistant/data/traditional_snapshots.jsonl
+            bitech-src/user_data/ai_assistant/data/capture-summary.json
+            bitech-src/user_data/ai_assistant/data/validation-report.json
+          if-no-files-found: error
+          retention-days: 90
