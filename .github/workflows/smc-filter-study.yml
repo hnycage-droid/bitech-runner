@@ -1,0 +1,32 @@
+name: SMC AI filter study - last 200 (manual)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: smc-filter-study
+  cancel-in-progress: false
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read private SMC history
+        uses: actions/checkout@v4
+        with:
+          repository: hnycage-droid/bitech-bingx
+          ref: main
+          token: ${{ secrets.BITECH_REPO_TOKEN }}
+          path: bitech-src
+          persist-credentials: false
+      - name: Analyze SMC setups
+        run: |
+          python3 research/smc_filter_study.py
+          echo '## SMC last 200 study' >> "$GITHUB_STEP_SUMMARY"
+          echo 'See smc-filter-study artifact and job log for results.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smc-filter-study
+          path: smc-filter-study.json
+          retention-days: 30
