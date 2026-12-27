@@ -1,0 +1,35 @@
+name: Traditional strategy filter study (manual)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: traditional-filter-study
+  cancel-in-progress: false
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout Bitech recorded signals read-only
+        uses: actions/checkout@v4
+        with:
+          repository: hnycage-droid/bitech-bingx
+          ref: main
+          token: ${{ secrets.BITECH_REPO_TOKEN }}
+          path: bitech-src
+          persist-credentials: false
+      - name: Compare recorded outcomes and candidate filters
+        run: |
+          python3 research/traditional_filter_study.py
+          echo '## Traditional strategy — exploratory filter study' >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat traditional-filter-study.json >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload aggregate report only
+        uses: actions/upload-artifact@v4
+        with:
+          name: traditional-filter-study
+          path: traditional-filter-study.json
+          retention-days: 30
