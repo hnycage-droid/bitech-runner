@@ -51,3 +51,26 @@ for k in ["score","adxDirection","emaVwapLocation","rvolQuality","volumeQuality"
 out["limitations"]=["Only recorded closed signals; cannot estimate missed trades or altered entry timing.","No full historical funding, orderbook or dynamic universe replay.","Filters are exploratory, not approved for live use; time split is not a purged walk-forward.","No additional fees, funding or slippage applied.","No raw EMA/VWAP or RVOL threshold test: normalized component scores are proxies."]
 Path("traditional-filter-study.json").write_text(json.dumps(out,ensure_ascii=False,indent=2))
 print(json.dumps(out,ensure_ascii=False,indent=2))
+
+# Prospective observation: fixed cutoff; no live bot or order changes.
+cutoff=datetime.fromisoformat("2026-12-27T00:00:00+03:00").timestamp()
+forward=[r for r in rows if r[0]>=cutoff]
+variants={
+    "baseline":[],
+    "A_ema_vwap_060":[("emaVwapLocation",.60)],
+    "B_score77_ema_vwap_060":[("score",77),("emaVwapLocation",.60)]
+}
+out["prospective_observation"]={
+    "cutoff":"2026-12-27T00:00:00+03:00",
+    "scope":"Closed recorded signals since cutoff; retrospective filtering of live signals, not independent execution or a full replay.",
+    "closed_signals":len(forward),
+    "variants":{}
+}
+for name,cond in variants.items():
+    selected=filt(forward,cond)
+    out["prospective_observation"]["variants"][name]={
+        "overall":stats(selected),
+        "by_regime":{reg:stats([r for r in selected if str(r[1].get("market_regime"))==reg]) for reg in sorted(set(str(r[1].get("market_regime")) for r in forward))}
+    }
+Path("traditional-filter-study.json").write_text(json.dumps(out,ensure_ascii=False,indent=2))
+print("PROSPECTIVE OBSERVATION",json.dumps(out["prospective_observation"],ensure_ascii=False,indent=2))
