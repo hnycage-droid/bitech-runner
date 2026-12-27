@@ -74,3 +74,21 @@ for name,cond in variants.items():
     }
 Path("traditional-filter-study.json").write_text(json.dumps(out,ensure_ascii=False,indent=2))
 print("PROSPECTIVE OBSERVATION",json.dumps(out["prospective_observation"],ensure_ascii=False,indent=2))
+
+# Rolling historical study: latest 100 closed traditional signals, independent of forward cutoff.
+last100=rows[-100:]
+out["last_100_closed"]={
+    "requested":100,"available":len(last100),
+    "first_entry":datetime.fromtimestamp(last100[0][0],timezone.utc).isoformat() if last100 else None,
+    "last_entry":datetime.fromtimestamp(last100[-1][0],timezone.utc).isoformat() if last100 else None,
+    "variants":{}
+}
+for name,cond in variants.items():
+    selected=filt(last100,cond)
+    excluded=[r for r in last100 if r not in selected]
+    out["last_100_closed"]["variants"][name]={
+        "accepted":stats(selected),"excluded":stats(excluded),
+        "by_regime":{reg:stats([r for r in selected if str(r[1].get("market_regime"))==reg]) for reg in sorted(set(str(r[1].get("market_regime")) for r in last100))}
+    }
+Path("traditional-filter-study.json").write_text(json.dumps(out,ensure_ascii=False,indent=2))
+print("LAST 100 CLOSED",json.dumps(out["last_100_closed"],ensure_ascii=False,indent=2))
