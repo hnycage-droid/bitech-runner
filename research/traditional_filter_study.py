@@ -27,12 +27,21 @@ train=rows[:split]; test=rows[split:]
 tests=[("baseline",[])]
 for k,vs in {"score":[75,77,80],"adxDirection":[.30,.35,.40],"emaVwapLocation":[.55,.60,.65],"rvolQuality":[.8,1]}.items():
     for v in vs: tests.append((k+">="+str(v),[(k,v)]))
+tests += [
+    ("score>=77 & emaVwapLocation>=0.6",[("score",77),("emaVwapLocation",.60)]),
+    ("score>=77 & emaVwapLocation>=0.65",[("score",77),("emaVwapLocation",.65)])
+]
 out={"scope":"Recorded closed traditional signal outcomes; not full strategy replay. Component scores are normalized, not raw indicator values. No added costs; sum is not account return.","total":n,"baseline":stats(rows),"chronological_split":{"earlier":len(train),"later":len(test)},"filters":{},"by_side":{},"by_regime":{}}
 for name,cond in tests:
     out["filters"][name]={"all":stats(filt(rows,cond)),"earlier":stats(filt(train,cond)),"later":stats(filt(test,cond))}
 for key,field in [("by_side","side"),("by_regime","market_regime")]:
     for v in sorted(set(str(r[1].get(field)) for r in rows)):
         out[key][v]=stats([r for r in rows if str(r[1].get(field))==v])
+out["filter_by_regime"]={}
+for name,cond in tests:
+    out["filter_by_regime"][name]={}
+    for regime in sorted(set(str(r[1].get("market_regime")) for r in rows)):
+        out["filter_by_regime"][name][regime]={label:stats(filt([r for r in group if str(r[1].get("market_regime"))==regime],cond)) for label,group in [("all",rows),("earlier",train),("later",test)]}
 out["loss_vs_win_features"]={}
 for k in ["score","adxDirection","emaVwapLocation","rvolQuality","volumeQuality","breakoutRoom"]:
     out["loss_vs_win_features"][k]={}
