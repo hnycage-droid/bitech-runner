@@ -34,6 +34,14 @@ for v in [1.5,1.75,2]:
     tests[f"tp1_R_ge_{v}"]=between(rr,v)
 tests["overlap_and_sl_1.5_3"]=lambda x:overlap(x) and between(risk,1.5,3)(x)
 tests["sl_1.5_3_atr_1_3"]=lambda x:between(risk,1.5,3)(x) and between(atr,1,3)(x)
+# Five pre-specified hypotheses; exploratory, not production rules.
+atr_band=between(atr,1.5,3)
+pct_band=between(risk,2,4)
+tests["A_atr_1.5_3"]=atr_band
+tests["B_atr_1.5_3_buy"]=lambda x:atr_band(x) and x.get("side")=="BUY"
+tests["C_atr_1.5_3_buy_sell_separate"]=atr_band
+tests["D_sl_pct_2_4"]=pct_band
+tests["E_atr_1.5_3_and_sl_pct_2_4"]=lambda x:atr_band(x) and pct_band(x)
 split=int(len(rows)*.7)
 out={"scope":"SMC recorded closed setups, not exchange fills; latest 200 by entry time; exploratory only","available_closed":len(closed),"sample":len(rows),"split_earlier":split,"split_later":len(rows)-split,"baseline":stats(rows),"variants":{}}
 for name,fn in tests.items():
@@ -41,6 +49,13 @@ for name,fn in tests.items():
     for label,group in [("all",rows),("earlier",rows[:split]),("later",rows[split:])]:
         yes=[x for x in group if fn(x)]; no=[x for x in group if not fn(x)]
         out["variants"][name][label]={"accepted":stats(yes),"excluded":stats(no)}
+out["hypothesis_C_by_side"]={}
+for side in ("BUY","SELL"):
+    out["hypothesis_C_by_side"][side]={}
+    for label,group in [("all",rows),("earlier",rows[:split]),("later",rows[split:])]:
+        side_rows=[x for x in group if x.get("side")==side]
+        out["hypothesis_C_by_side"][side][label]={"baseline":stats(side_rows),"accepted":stats([x for x in side_rows if atr_band(x)])}
+out["hypothesis_notes"]={"C":"Evaluate BUY and SELL separately with the same ATR band as a starting point; no independent SELL rule selected yet. Compare side-specific outcomes before proposing additional rules.","validation":"Thresholds were selected using these historical data; later split is not an untouched holdout. No production changes."}
 out["limitations"]=["No future prices or actual fills, fees, funding or slippage added.","Historical setups may use different SMC rules; missing features excluded by relevant filter.","Recorded return may be absent or use different accounting across versions; do not treat sums as account returns.","Threshold exploration is not independent validation; chronological split is not a purged walk-forward.","No changes to production strategy or execution."]
 Path("smc-filter-study.json").write_text(json.dumps(out,indent=2))
 print(json.dumps(out,indent=2))
