@@ -21,7 +21,7 @@ jobs:
         with:
           repository: hnycage-droid/bitech-bingx
           ref: main
-          token: \${{ secrets.BITECH_REPO_TOKEN }}
+          token: ${{ secrets.BITECH_REPO_TOKEN }}
           path: bitech-src
           persist-credentials: false
       - name: Install replay dependency
