@@ -211,7 +211,8 @@ def main():
             "limitations":["Historical candle replay, not actual exchange fills; fees, funding, slippage and partial-fill effects are excluded.",
                 "If stop and target are both inside the same 1-minute candle, the adverse stop is assumed first; this is conservative but intrabar order is unknowable.",
                 "Baseline is the bot's recorded realized_profit_pct; comparisons are only valid for records with that field.",
-                "Missing/unsupported BingX history is reported as an error and excluded, never silently counted as a loss.",\n                "If the new-management position remains open at the old trade close time, remaining exposure is marked to market at that same timestamp so all available trades remain comparable.",
+                "Missing/unsupported BingX history is reported as an error and excluded, never silently counted as a loss.",
+                "If the new-management position remains open at the old trade close time, remaining exposure is marked to market at that same timestamp so all available trades remain comparable.",
                 "This study does not change live strategy or execution."]}
     Path("smc-exit-management-study.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n",encoding="utf-8")
     print(json.dumps({k:v for k,v in report.items() if k not in ("trades","errors")},indent=2,allow_nan=False))
