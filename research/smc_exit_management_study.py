@@ -147,7 +147,16 @@ def replay(trade, candles):
                 return {"pnl_pct":pnl+0.2*(sign*(tp1-entry)/entry*100),"exit":"tp1_trailing_stop","phase":phase}
             if tp3_hit:
                 return {"pnl_pct":pnl+0.2*(sign*(tp3-entry)/entry*100),"exit":"tp3","phase":phase}
-    raise ValueError("price history did not reach a terminal exit before recorded close")
+    # The old strategy's recorded close time is the common comparison horizon.
+    # If the hypothetical position is still open then, value the remaining size
+    # at that minute's close instead of dropping the trade from the sample.
+    if not candles:
+        raise ValueError("no candles available for mark-to-market")
+    mark = candles[-1]["c"]
+    remaining = 1.0 if phase == 0 else 0.2
+    unrealized = remaining * sign * (mark-entry)/entry*100
+    return {"pnl_pct":pnl+unrealized,"exit":"open_mark_to_market","phase":phase,
+            "mark_price":mark}
 
 def stats(values):
     wins=[x for x in values if x>0]; losses=[x for x in values if x<0]
@@ -202,7 +211,7 @@ def main():
             "limitations":["Historical candle replay, not actual exchange fills; fees, funding, slippage and partial-fill effects are excluded.",
                 "If stop and target are both inside the same 1-minute candle, the adverse stop is assumed first; this is conservative but intrabar order is unknowable.",
                 "Baseline is the bot's recorded realized_profit_pct; comparisons are only valid for records with that field.",
-                "Missing/unsupported BingX history is reported as an error and excluded, never silently counted as a loss.",
+                "Missing/unsupported BingX history is reported as an error and excluded, never silently counted as a loss.",\n                "If the new-management position remains open at the old trade close time, remaining exposure is marked to market at that same timestamp so all available trades remain comparable.",
                 "This study does not change live strategy or execution."]}
     Path("smc-exit-management-study.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n",encoding="utf-8")
     print(json.dumps({k:v for k,v in report.items() if k not in ("trades","errors")},indent=2,allow_nan=False))
