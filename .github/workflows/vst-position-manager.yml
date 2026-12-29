@@ -1,0 +1,81 @@
+name: Bitech BingX VST Position Manager
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bitech-bingx-runtime
+  cancel-in-progress: false
+
+jobs:
+  manage-demo-positions:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out public runner
+        uses: actions/checkout@v4
+
+      - name: Check out private Bitech source
+        uses: actions/checkout@v4
+        with:
+          repository: hnycage-droid/bitech-bingx
+          ref: main
+          token: ${{ secrets.BITECH_REPO_TOKEN }}
+          path: bitech
+          persist-credentials: true
+
+      - name: Install PHP 7.3 and cURL
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "7.3"
+          extensions: curl
+          coverage: none
+
+      - name: Manage existing BingX VST Demo positions only
+        working-directory: bitech
+        env:
+          BINGX_VST_API_KEY: ${{ secrets.BINGX_VST_API_KEY }}
+          BINGX_VST_SECRET_KEY: ${{ secrets.BINGX_VST_SECRET_KEY }}
+          BINGX_VST_ENVIRONMENT: "vst-demo"
+          BINGX_VST_TRADING_ENABLED: "1"
+          BINGX_VST_MANAGE_ONLY: "1"
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: php scripts/vst_execution_worker.php
+
+      - name: Persist VST execution ledger
+        if: always()
+        working-directory: bitech
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/vst_execution_ledger.json
+          if git diff --cached --quiet; then
+            echo "No VST ledger changes to persist."
+            exit 0
+          fi
+          git commit -m "chore(vst): persist managed demo position state"
+          push_succeeded=0
+          for attempt in 1 2 3; do
+            git fetch origin main
+            if ! git rebase -X theirs origin/main; then
+              git rebase --abort || true
+              echo "::error::Could not rebase VST ledger state onto private main."
+              exit 1
+            fi
+            if git push origin HEAD:main; then
+              push_succeeded=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$push_succeeded" -ne 1 ]; then
+            echo "::error::Could not persist VST ledger after 3 attempts."
+            exit 1
+          fi
