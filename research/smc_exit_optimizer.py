@@ -132,8 +132,6 @@ def replay(trade, candles, stop_mult, targets, allocations, be_trigger_r, trail_
                 return realized, "tp3_full_exit"
             if target_index == 1 and be_trigger_r <= targets[0]:
                 stop = max(stop, entry) if side == "BUY" else min(stop, entry)
-            if target_index >= 2 and trail_after_2r:
-                stop = max(stop, trail_stop) if side == "BUY" else min(stop, trail_stop)
             continue
 
         # Move the stop only after evaluating this candle, avoiding optimistic
