@@ -51,6 +51,7 @@ jobs:
         run: php scripts/vst_execution_worker.php
 
       - name: Manage existing positions on VST account 2 when configured
+        if: always()
         working-directory: bitech
         env:
           BINGX_VST_API_KEY_2: ${{ secrets.BINGX_VST_API_KEY_2 }}
@@ -79,8 +80,11 @@ jobs:
         working-directory: bitech
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src/vst_execution_ledger.json src/vst_execution_ledger_account2.json
+          git config user.email "41898282+users.noreply.github.com"
+          git add src/vst_execution_ledger.json
+          if [ -f src/vst_execution_ledger_account2.json ]; then
+            git add src/vst_execution_ledger_account2.json
+          fi
           if git diff --cached --quiet; then
             echo "No VST ledger changes to persist."
             exit 0
