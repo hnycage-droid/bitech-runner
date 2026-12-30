@@ -80,7 +80,7 @@ jobs:
         working-directory: bitech
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+users.noreply.github.com"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add src/vst_execution_ledger.json
           if [ -f src/vst_execution_ledger_account2.json ]; then
             git add src/vst_execution_ledger_account2.json
