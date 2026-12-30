@@ -16,7 +16,8 @@ jobs:
   manage-demo-positions:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
+    environment: vst-demo
     steps:
       - name: Check out public runner
         uses: actions/checkout@v4
@@ -37,7 +38,7 @@ jobs:
           extensions: curl
           coverage: none
 
-      - name: Manage existing BingX VST Demo positions only
+      - name: Manage existing positions on VST account 1
         working-directory: bitech
         env:
           BINGX_VST_API_KEY: ${{ secrets.BINGX_VST_API_KEY }}
@@ -49,18 +50,42 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: php scripts/vst_execution_worker.php
 
-      - name: Persist VST execution ledger
+      - name: Manage existing positions on VST account 2 when configured
+        working-directory: bitech
+        env:
+          BINGX_VST_API_KEY_2: ${{ secrets.BINGX_VST_API_KEY_2 }}
+          BINGX_VST_SECRET_KEY_2: ${{ secrets.BINGX_VST_SECRET_KEY_2 }}
+          BINGX_VST_ENVIRONMENT: "vst-demo"
+          BINGX_VST_TRADING_ENABLED: "1"
+          BINGX_VST_MANAGE_ONLY: "1"
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$BINGX_VST_API_KEY_2" ] && [ -n "$BINGX_VST_SECRET_KEY_2" ]; then
+            cp scripts/vst_execution_worker.php scripts/vst_execution_worker_account2.php
+            sed -i "s#\$root . '/src/vst_execution_ledger.json'#\$root . '/src/vst_execution_ledger_account2.json'#" scripts/vst_execution_worker_account2.php
+            BINGX_VST_API_KEY="$BINGX_VST_API_KEY_2" \
+            BINGX_VST_SECRET_KEY="$BINGX_VST_SECRET_KEY_2" \
+              php scripts/vst_execution_worker_account2.php
+            rm -f scripts/vst_execution_worker_account2.php
+          else
+            echo "VST_ACCOUNT_2_NOT_CONFIGURED; account 1 management remains active."
+          fi
+
+      - name: Persist independent VST execution ledgers
         if: always()
         working-directory: bitech
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src/vst_execution_ledger.json
+          git add src/vst_execution_ledger.json src/vst_execution_ledger_account2.json
           if git diff --cached --quiet; then
             echo "No VST ledger changes to persist."
             exit 0
           fi
-          git commit -m "chore(vst): persist managed demo position state"
+          git commit -m "chore(vst): persist multi-account demo position state"
           push_succeeded=0
           for attempt in 1 2 3; do
             git fetch origin main
@@ -76,6 +101,6 @@ jobs:
             sleep 2
           done
           if [ "$push_succeeded" -ne 1 ]; then
-            echo "::error::Could not persist VST ledger after 3 attempts."
+            echo "::error::Could not persist VST ledgers after 3 attempts."
             exit 1
           fi
