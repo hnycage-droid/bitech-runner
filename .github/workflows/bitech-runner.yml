@@ -63,7 +63,25 @@ jobs:
           BINGX_VST_TRADING_ENABLED: "0"
         run: php scripts/vst_execution_worker.php
 
+      - name: Bootstrap VST ledger before scanning on account 2
+        working-directory: bitech
+        env:
+          BINGX_VST_ENVIRONMENT: vst-demo
+          BINGX_VST_TRADING_ENABLED: "0"
+          BINGX_VST_API_KEY: ${{ secrets.BINGX_VST_API_KEY_2 }}
+          BINGX_VST_SECRET_KEY: ${{ secrets.BINGX_VST_SECRET_KEY_2 }}
+        run: |
+          if [ -n "$BINGX_VST_API_KEY" ] && [ -n "$BINGX_VST_SECRET_KEY" ]; then
+            cp scripts/vst_execution_worker.php scripts/vst_execution_worker_account2.php
+            sed -i "s#\$root . '/src/vst_execution_ledger.json'#\$root . '/src/vst_execution_ledger_account2.json'#" scripts/vst_execution_worker_account2.php
+            php scripts/vst_execution_worker_account2.php
+            rm -f scripts/vst_execution_worker_account2.php
+          else
+            echo "VST_ACCOUNT_2_NOT_CONFIGURED; account 2 bootstrap skipped."
+          fi
+
       - name: Run Bitech scan
+        id: run_scan
         working-directory: bitech
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -84,6 +102,7 @@ jobs:
             src/signal_report_state.json \
             src/futures_symbol_universe_cache.json \
             src/vst_execution_ledger.json \
+            src/vst_execution_ledger_account2.json \
             src/smc_shadow_state.json
           if git diff --cached --quiet; then
             echo "No scan state changes to save."
@@ -123,6 +142,30 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: php scripts/vst_execution_worker.php
 
+      - name: Execute new VST demo signals on account 2
+        if: steps.run_scan.outcome == 'success'
+        working-directory: bitech
+        env:
+          BINGX_VST_ENVIRONMENT: vst-demo
+          BINGX_VST_TRADING_ENABLED: "1"
+          BINGX_VST_SMC_EXECUTION_ENABLED: "1"
+          BINGX_VST_API_KEY_2: ${{ secrets.BINGX_VST_API_KEY_2 }}
+          BINGX_VST_SECRET_KEY_2: ${{ secrets.BINGX_VST_SECRET_KEY_2 }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -n "$BINGX_VST_API_KEY_2" ] && [ -n "$BINGX_VST_SECRET_KEY_2" ]; then
+            cp scripts/vst_execution_worker.php scripts/vst_execution_worker_account2.php
+            sed -i "s#\$root . '/src/vst_execution_ledger.json'#\$root . '/src/vst_execution_ledger_account2.json'#" scripts/vst_execution_worker_account2.php
+            BINGX_VST_API_KEY="$BINGX_VST_API_KEY_2" \
+            BINGX_VST_SECRET_KEY="$BINGX_VST_SECRET_KEY_2" \
+              php scripts/vst_execution_worker_account2.php
+            rm -f scripts/vst_execution_worker_account2.php
+          else
+            echo "VST_ACCOUNT_2_NOT_CONFIGURED; no orders sent to account 2."
+          fi
+
       - name: Persist JSON runtime state to private repository
         if: success()
         working-directory: bitech
@@ -136,6 +179,7 @@ jobs:
             src/signal_report_state.json \
             src/futures_symbol_universe_cache.json \
             src/vst_execution_ledger.json \
+            src/vst_execution_ledger_account2.json \
             src/smc_shadow_state.json
 
           if git diff --cached --quiet; then
